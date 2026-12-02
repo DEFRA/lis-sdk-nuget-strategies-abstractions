@@ -1,8 +1,8 @@
 <Solution>
   <Folder Name="/src/">
-    <Project Path="src/Strategies.Abstractions/Strategies.Abstractions.csproj" />
+    <Project Path="src\Strategies\Strategies.csproj" />
   </Folder>
   <Folder Name="/tests/">
-    <Project Path="tests/Strategies.Abstractions.Tests/Strategies.Abstractions.Tests.csproj" />
+    <Project Path="tests\Strategies.Tests\Strategies.Tests.csproj" />
   </Folder>
 </Solution>

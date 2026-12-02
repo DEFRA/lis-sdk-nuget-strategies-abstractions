@@ -7,9 +7,9 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
-    <RootNamespace>Defra.Livestock.Sdk.Api.$(MSBuildProjectName)</RootNamespace>
-    <ProductName>Defra.Livestock.Sdk.Api.$(MSBuildProjectName)</ProductName>
-    <AssemblyName>$(RootNamespace)</AssemblyName>
+    <RootNamespace>Defra.Livestock.Sdk.$(MSBuildProjectName)</RootNamespace>
+    <ProductName>Defra.Livestock.Sdk.$(MSBuildProjectName)</ProductName>
+    <AssemblyName>$(RootNamespace).Abstractions</AssemblyName>
   </PropertyGroup>
 
   <ItemGroup>
