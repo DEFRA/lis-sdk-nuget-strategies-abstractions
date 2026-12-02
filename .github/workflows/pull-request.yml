@@ -48,7 +48,7 @@ jobs:
     steps:
       - name: Run Sonar analysis
         id: sonar
-        uses: DEFRA/lis-github-actions/actions/sonar-dotnet@1f78e53a6ceba1319340a762c27e5f43c5ba2bd6 # v0.11.0
+        uses: DEFRA/lis-github-actions/actions/sonar-dotnet@79035f13e0ca06f182036198785944c53672637a # v0.11.0
         with:
           version: ${{ needs.get-version.outputs.version }}
           ref: ${{ github.event.pull_request.head.sha }}
