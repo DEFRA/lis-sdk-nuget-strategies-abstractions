@@ -3,15 +3,15 @@
 
   <!-- NuGet metadata -->
   <PropertyGroup>
-    <PackageId>$(RootNamespace)</PackageId>
+    <PackageId>$(RootNamespace).Abstractions</PackageId>
     <Version Condition="'$(Version)' == ''">0.1.0</Version>
     <Authors>Defra</Authors>
     <Company>Defra</Company>
     <Description>Abstractions for the Livestock Information Service (LIS) strategies package, including strategy and factory interfaces, repository capabilities, business rules, pagination, validation results and strategy exception types.</Description>
     <PackageTags>defra;dotnet;livestock</PackageTags>
 
-    <PackageProjectUrl>https://github.com/DEFRA/lis-sdk-nuget-api-strategies-abs</PackageProjectUrl>
-    <RepositoryUrl>https://github.com/DEFRA/lis-sdk-nuget-api-strategies-abs</RepositoryUrl>
+    <PackageProjectUrl>https://github.com/DEFRA/lis-sdk-nuget-strategies-abstractions</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/DEFRA/lis-sdk-nuget-strategies-abstractions</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
 
     <PackageLicenseFile>LICENSE</PackageLicenseFile>
@@ -23,7 +23,7 @@
   <PropertyGroup>
     <IsPackable>true</IsPackable>
   </PropertyGroup>
-  
+
   <ItemGroup>
     <None Include="$(MSBuildThisFileDirectory)../LICENSE" Pack="true" PackagePath="/" />
     <None Include="$(MSBuildThisFileDirectory)../icon.png" Pack="true" PackagePath="/" />
