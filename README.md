@@ -1,11 +1,8 @@
 # lis-sdk-nuget-strategies-abstractions
 
-Part of the Livestock Information Service (LIS), which lets livestock keepers, owners, agents and
-delegates record and manage their animals.
+`Defra.Livestock.Sdk.Strategies.Abstractions` is a .NET package of contracts for building service operations as fluent strategies: repository access, REST and SOAP calls, and circuit breakers. It is part of the Livestock Information Service (LIS), which lets livestock keepers, owners, agents and delegates record and manage their animals.
 
-`Defra.Livestock.Sdk.Strategies.Abstractions` is a shared NuGet package that holds the contracts for the LIS strategies package (`Defra.Livestock.Sdk.Api.Strategies`): fluent strategy and factory interfaces for repository, REST, SOAP and circuit breaker operations, repository capability interfaces, business rule builders, pagination and validation models, and the strategy exception types.
-
-Used by: [lis-sdk-nuget-api-strategies](https://github.com/DEFRA/lis-sdk-nuget-api-strategies), which implements these interfaces, and LIS .NET services that depend on the contracts without taking the implementation.
+The package contains interfaces, simple models, exceptions and a few extension methods. The implementations are in [`Defra.Livestock.Sdk.Strategies`](https://github.com/DEFRA/lis-sdk-nuget-strategies). Reference this package on its own when a project needs the contracts but not the implementation.
 
 ## Installation
 
@@ -13,30 +10,58 @@ Used by: [lis-sdk-nuget-api-strategies](https://github.com/DEFRA/lis-sdk-nuget-a
 dotnet add package Defra.Livestock.Sdk.Strategies.Abstractions
 ```
 
-The project produces the `Defra.Livestock.Sdk.Strategies.Abstractions` package and targets `net10.0`. Its only runtime dependency is `Microsoft.Extensions.Logging.Abstractions`. Publishing is configured in the [tag-triggered workflow](https://github.com/DEFRA/lis-sdk-nuget-strategies-abstractions/blob/main/.github/workflows/publish.yml) and [composite NuGet action](https://github.com/DEFRA/lis-github-actions/blob/5f5557f64c1344efb6ed44e482452f9cfe6bea51/actions/publish-nuget/action.yml).
+The package targets `net10.0`. Its only runtime dependency is `Microsoft.Extensions.Logging.Abstractions`.
+
+There is nothing to configure or register for this package. To run strategies, register the implementations from `Defra.Livestock.Sdk.Strategies`.
+
+Namespaces omit the `.Abstractions` suffix: types live under `Defra.Livestock.Sdk.Strategies`.
 
 ## Usage
 
-The package contains interfaces and simple models only. It has no configuration and needs no dependency injection registration; register the implementations from `Defra.Livestock.Sdk.Api.Strategies` instead.
-
-The package ID ends in `.Abstractions`, but its namespaces do not: types live under `Defra.Livestock.Sdk.Strategies`.
-
-### Strategy factories (`Defra.Livestock.Sdk.Strategies.Operations`)
-
-Each factory sets defaults that every strategy it builds inherits, then builds a strategy for a single operation.
+Inject a factory, set any defaults, build a strategy for one operation, configure it and execute it.
 
 | Factory | Builds |
 |---|---|
 | `IRepoStrategyFactory<TService>` | Create, update, upsert, get, get-list and get-paged repository strategies |
-| `IRestStrategyFactory<TService>` | `IRestStrategy<TService>` for REST calls through `IRestHttpClient` |
-| `ISoapStrategyFactory<TService>` | `ISoapStrategy<TService>` for SOAP calls through `ISoapHttpClient` |
-| `ICircuitBreakerStrategyFactory<TService>` | `ICircuitBreakerStrategy<TService>` with failure thresholds, break duration and handled or excluded exceptions |
+| `IRestStrategyFactory<TService>` | `IRestStrategy<TService>` |
+| `ISoapStrategyFactory<TService>` | `ISoapStrategy<TService>` |
+| `ICircuitBreakerStrategyFactory<TService>` | `ICircuitBreakerStrategy<TService>` |
 
-All strategies share the fluent options on `IStrategy<TService, TParent>`: logger, cancellation token, operator context, authenticated operator requirement, action description, before and after hooks, request validation, and `When(...)` for conditional configuration.
+`TService` is the class that uses the strategy, and sets the logger category. The factories are in `Defra.Livestock.Sdk.Strategies.Operations`.
+
+Every strategy needs a logger, set with `WithDefaultLogger` on the factory or `WithLogger` on the strategy. All strategies support these options:
+
+| Option | Purpose |
+|---|---|
+| `WithLogger`, `WithCancellationToken`, `WithActionDescription` | Logging and cancellation |
+| `WithOperatorContext`, `WithRequiresAuthenticatedOperator` | Identify the current operator and require them to be authenticated |
+| `WithRequestValidation` | Validate the request |
+| `WithBeforeExecute`, `WithAfterExecute` | Run code before or after the operation |
+| `When` | Apply configuration conditionally, with an optional else branch |
+
+### Repository operations
+
+This service reads and updates an entity:
 
 ```csharp
 using Defra.Livestock.Sdk.Strategies.Operations;
+using Defra.Livestock.Sdk.Strategies.Repositories;
 using Defra.Livestock.Sdk.Strategies.Requests;
+using Microsoft.Extensions.Logging;
+
+public class Holding
+{
+    public Guid Id { get; set; }
+    public string Name { get; set; } = string.Empty;
+    public bool IsClosed { get; set; }
+}
+
+public class RenameHolding : OperationById<Guid>
+{
+    public string Name { get; set; } = string.Empty;
+}
+
+public interface IHoldingRepository : IRepoGettable<Holding>, IRepoUpdatable<Holding>;
 
 public class HoldingService(
     IRepoStrategyFactory<HoldingService> strategies,
@@ -49,112 +74,188 @@ public class HoldingService(
             .WithDefaultEntityDescription("holding")
             .BuildGetStrategy<Holding>()
             .WithCancellationToken(cancellationToken)
-            .WithRepository(repository) // implements IRepoGettable<Holding>
+            .WithRepository(repository)
             .WithRequest(request)
             .WithEntityFilter(holding => holding.Id == request.Id)
+            .Execute();
+
+    public Task<Holding> Rename(RenameHolding request, CancellationToken cancellationToken) =>
+        strategies
+            .WithDefaultLogger(logger)
+            .WithDefaultEntityDescription("holding")
+            .BuildUpdateStrategy<Holding>()
+            .WithCancellationToken(cancellationToken)
+            .WithRepository(repository)
+            .WithRequest(request)
+            .WithEntityFilter(holding => holding.Id == request.Id)
+            .WithBusinessRules(rules => rules.Add(holding => !holding.IsClosed, "Holding must be open"))
+            .WithUpdate(holding => holding.Name = request.Name)
             .Execute();
 }
 ```
 
-### Repository capabilities (`Defra.Livestock.Sdk.Strategies.Repositories`)
+Repositories implement only the capabilities they support:
 
-Repositories opt in to the operations they support by implementing `IRepoCreatable<TEntity>`, `IRepoGettable<TEntity>`, `IRepoListable<TEntity>`, `IRepoPageable<TEntity>` and `IRepoUpdatable<TEntity>`. `EntityPredicateRule` and `EntityReferenceRule` describe existence, conflict and reference checks that the rule builders under `Rules.Builders` evaluate.
+| Strategy | Repository must implement |
+|---|---|
+| Create | `IRepoCreatable<TEntity>` |
+| Get | `IRepoGettable<TEntity>` |
+| Get list | `IRepoListable<TEntity>` |
+| Get paged | `IRepoPageable<TEntity>` |
+| Update | `IRepoGettable<TEntity>` and `IRepoUpdatable<TEntity>` |
+| Upsert | `IRepoGettable<TEntity>`, `IRepoCreatable<TEntity>` and `IRepoUpdatable<TEntity>` |
+
+### Rules
+
+Rules are added through a builder on the strategy, either inline or as reusable `EntityPredicateRule<TEntity>` and `EntityReferenceRule<TEntity>` objects.
+
+| Option | Available on |
+|---|---|
+| `WithExistenceRules` | Get, update, upsert |
+| `WithReferenceRules` | Create, update, upsert |
+| `WithConflictRules` | Update, upsert |
+| `WithBusinessRules` | Update, upsert |
+
+### REST, SOAP and circuit breakers
+
+This service makes a REST call inside a circuit breaker:
+
+```csharp
+using Defra.Livestock.Sdk.Strategies.Exceptions;
+using Defra.Livestock.Sdk.Strategies.Operations;
+
+public record Movement(Guid Id);
+
+public class MovementClient(
+    IRestStrategyFactory<MovementClient> rest,
+    ICircuitBreakerStrategyFactory<MovementClient> circuitBreakers)
+{
+    public Task<Movement> Get(Guid id, CancellationToken cancellationToken) =>
+        circuitBreakers
+            .BuildCircuitBreakerStrategy()
+            .WithCancellationToken(cancellationToken)
+            .WithCircuitKey("movements")
+            .WithConsecutiveFailureThreshold(5)
+            .WithDurationOfBreak(30_000) // milliseconds
+            .WithHandledException<RestRequestException>()
+            .WithAction(token => rest
+                .BuildRestStrategy()
+                .WithCancellationToken(token)
+                .WithBaseUrl("https://movements.example")
+                .WithResourceUrl($"/movements/{id}")
+                .WithGet()
+                .Execute<Movement>())
+            .Execute<Movement>();
+}
+```
+
+The example assumes both factories were registered with a default logger. REST and SOAP strategies share options for base URL, API key, basic authentication, headers, media type and timeout. SOAP strategies also support XSD schema validation and payload and response transformers.
 
 ### Pagination
 
-`PagedQuery` carries `PageNumber`, `PageSize`, `OrderBy` and `OrderByDescending`. `QueryablePagingExtensions` applies it to an `IQueryable<T>` to produce `PagedEntities<T>`, and `PagedEntitiesExtensions` maps that to a `PagedResults<T>` response.
+- `PagedQuery` is the request model: `PageNumber`, `PageSize`, `OrderBy` and `OrderByDescending`. Pass it to a get-paged strategy with `WithRequest`.
+- `QueryablePagingExtensions.ToPaged` helps repositories implement `IRepoPageable<TEntity>`. It orders and pages an `IQueryable<T>` into `PagedEntities<T>`, and takes delegates for the async count and list calls so that the package does not depend on an ORM.
+- `PagedEntitiesExtensions.ToPagedResults` maps `PagedEntities<T>` to a `PagedResults<T>` response.
 
-### Validation (`Defra.Livestock.Sdk.Strategies.Validation`)
+### Supporting types
 
-`RequestValidationResult` collects `RequestValidationFailure` entries, each with a `RequestValidationFailureSeverity`. `IsValid` is true when there are no errors.
+- `IOperatorContext` exposes the current `Operator`: ID, name, email, roles and whether they are authenticated.
+- `RequestValidationResult` collects `RequestValidationFailure` entries. `IsValid` is true only when there are none, so a `Warning` or `Info` entry also makes a result invalid.
+- `ExpressionExtensions.AndAlso` combines two predicate expressions, for example to build an entity filter.
 
-### Exceptions (`Defra.Livestock.Sdk.Strategies.Exceptions`)
+### Exceptions
 
-Strategies throw these so that the calling service can map them to HTTP responses.
+Calling services can catch these types and map them to HTTP responses. They are in `Defra.Livestock.Sdk.Strategies.Exceptions`, with base types in `Exceptions.Base`.
 
-| Type | Base | Thrown when |
+| Type | Base | Meaning |
 |---|---|---|
-| `EntityNotFoundException` | `StrategyPreConditionException` | A requested entity does not exist |
-| `ExistenceRuleException` | `StrategyPreConditionException` | An existence rule fails |
-| `ConflictRuleException` | `StrategyPreConditionException` | A conflict rule fails |
+| `RequestValidationException` | `StrategyPreConditionException` | Request validation failed; see `Errors` |
+| `EntityNotFoundException` | `StrategyPreConditionException` | The requested entity does not exist |
+| `ExistenceRuleException` | `StrategyPreConditionException` | An existence rule failed |
 | `ReferenceRuleException` | `StrategyPreConditionException` | A referenced entity does not exist |
-| `BusinessRuleException` | `StrategyPreConditionException` | A business rule fails |
-| `RequestValidationException` | `StrategyPreConditionException` | Request validation fails |
-| `SoapSchemaBuilderException` | `StrategyPreConditionException` | A SOAP schema cannot be built |
-| `RestRequestException` / `RestResponseException` | `HttpClientException` | A REST request fails or returns an error response |
-| `SoapRequestException` / `SoapResponseException` | `HttpClientException` | A SOAP request fails or returns an error response |
-| `CircuitBreakerOpenException` | `Exception` | A call is rejected because the circuit is open |
+| `ConflictRuleException` | `StrategyPreConditionException` | A conflict rule failed |
+| `BusinessRuleException` | `StrategyPreConditionException` | A business rule failed |
+| `SoapSchemaBuilderException` | `StrategyPreConditionException` | A SOAP schema could not be built |
+| `RestRequestException`, `SoapRequestException` | `HttpClientException` | The request failed |
+| `RestResponseException`, `SoapResponseException` | `HttpClientException` | The service returned an error, or a response without the required content |
+| `CircuitBreakerOpenException` | `Exception` | The circuit is open, so the call was rejected |
 
-## Prerequisites
+## Development
 
-- .NET 10 SDK (the project targets `net10.0`). SDK selection and the Microsoft Testing Platform runner are configured in [global.json](https://github.com/DEFRA/lis-sdk-nuget-strategies-abstractions/blob/main/global.json).
-- To try a change in a consuming service: a local clone of [lis-dev](https://github.com/DEFRA/lis-dev), which runs a local NuGet server
+You need the .NET 10 SDK; [global.json](https://github.com/DEFRA/lis-sdk-nuget-strategies-abstractions/blob/main/global.json) sets the version.
 
-## Setup
-
-### Development
+### Build and test
 
 ```bash
-dotnet restore Strategies.Abstractions.slnx
 dotnet build Strategies.Abstractions.slnx
+dotnet tests/Strategies.Tests/bin/Debug/net10.0/Defra.Livestock.Sdk.Strategies.Abstractions.Tests.dll
 ```
 
-## Running in development
+Tests use xUnit v3 on Microsoft Testing Platform, with Shouldly and NSubstitute.
 
-This is a library, so it has no service of its own. To try a change in a consuming service before
-publishing, pack it and push it to the local NuGet server that lis-dev runs on port 5555
-(`nuget-server` in its compose stack, already listed in lis-dev's `nuget.config`):
+### Try a change in a consuming service
+
+Clone [lis-dev](https://github.com/DEFRA/lis-dev) and start `nuget-server` from its compose stack. It listens on port 5555 and is already listed in lis-dev's `nuget.config`. Then pack and push a local version:
 
 ```bash
 dotnet pack src/Strategies/Strategies.csproj -c Release -o ./artifacts /p:Version=0.0.0-local.1
 dotnet nuget push "./artifacts/*.nupkg" --source http://localhost:5555/v3/index.json --api-key LOCAL-NUGET-API-KEY
 ```
 
-Then reference that version from the consuming service.
+Reference that version from the consuming service.
 
-## Running tests
+### Code style
 
-Tests use xUnit v3 with Shouldly assertions, NSubstitute and Microsoft Testing Platform. Coverage includes exception messages, pagination, rules, operation requests, REST and SOAP response models and validation results.
-
-Run the xUnit test executable directly after building:
+The build runs the .NET recommended analyzers, StyleCop and SonarAnalyzer, and treats warnings as errors. Check formatting with:
 
 ```bash
-dotnet build tests/Strategies.Tests/Strategies.Tests.csproj
-dotnet tests/Strategies.Tests/bin/Debug/net10.0/Defra.Livestock.Sdk.Strategies.Tests.dll
+dotnet format Strategies.Abstractions.slnx --verify-no-changes
 ```
 
-## Pipelines
+Rule suppressions are in the `Directory.Build.props` files and `.editorconfig`, most with a comment giving the reason.
 
-GitHub Actions use the composite actions under `actions/` in `DEFRA/lis-github-actions`. Every workflow pins these actions to the `v0.11.0` release commit (`5f5557f64c1344efb6ed44e482452f9cfe6bea51`). Update all `uses:` references together when moving to a newer release.
+### Public API changes
 
-| Workflow | Trigger | Configured behaviour |
+`Microsoft.CodeAnalysis.PublicApiAnalyzers` tracks the public surface, so that API changes are visible in review. Every merge to `main` enters the release pipeline, so update the API files in the same pull request as the code:
+
+- **Additions:** add the type and each public member to `src/Strategies/PublicAPI.Shipped.txt`. The RS0016 code fix writes them to `PublicAPI.Unshipped.txt`; move them across before merging.
+- **Removals:** keep the shipped entry and add a matching `*REMOVED*` entry to `PublicAPI.Unshipped.txt`.
+- Keep `#nullable enable` at the top of both files. Apart from that line and `*REMOVED*` entries, `PublicAPI.Unshipped.txt` should be empty.
+
+Review breaking changes explicitly, because consuming services may depend on earlier versions.
+
+## Contributing
+
+1. Branch from `main`, using `feature/LREG-<ticket>-<short-kebab-description>` or `hotfix/LREG-<ticket>-<short-kebab-description>`. `LREG` must be uppercase, because the GitHub ruleset rejects other branch names.
+2. Follow the [Defra software development standards](https://github.com/DEFRA/software-development-standards).
+3. Rebase onto `main` rather than merging it in.
+4. Open a pull request against `main`. CI and the Sonar quality gate must pass before merge.
+
+## Pipelines and releases
+
+| Workflow | Trigger | Result |
 |---|---|---|
-| [Prerelease](https://github.com/DEFRA/lis-sdk-nuget-strategies-abstractions/blob/main/.github/workflows/prerelease.yml) | Push to `feature/**` or `hotfix/**` | Calculate a prerelease version, validate and run Sonar analysis, then tag the commit when validation succeeds and the quality gate passes |
-| [Pull Request Validation](https://github.com/DEFRA/lis-sdk-nuget-strategies-abstractions/blob/main/.github/workflows/pull-request.yml) | Pull request opened, updated or reopened against `main` | Calculate a prospective version, validate and run Sonar analysis; aggregate the job results into a required check |
-| [Release](https://github.com/DEFRA/lis-sdk-nuget-strategies-abstractions/blob/main/.github/workflows/release.yml) | Pull request merged into `main` | Calculate a stable version, validate and run Sonar analysis, then tag the merged commit when validation succeeds and the quality gate passes |
-| [Publish](https://github.com/DEFRA/lis-sdk-nuget-strategies-abstractions/blob/main/.github/workflows/publish.yml) | Push of a tag matching `*.*.*` | Run the central composite NuGet publishing action in a local job |
+| [Prerelease](https://github.com/DEFRA/lis-sdk-nuget-strategies-abstractions/blob/main/.github/workflows/prerelease.yml) | Push to `feature/**` or `hotfix/**` | Builds, tests, runs Sonar and tags a prerelease version |
+| [Pull Request Validation](https://github.com/DEFRA/lis-sdk-nuget-strategies-abstractions/blob/main/.github/workflows/pull-request.yml) | Pull request to `main` | Builds, tests and runs Sonar as a required check |
+| [Release](https://github.com/DEFRA/lis-sdk-nuget-strategies-abstractions/blob/main/.github/workflows/release.yml) | Pull request merged to `main` | Builds, tests, runs Sonar and tags a stable version |
+| [Publish](https://github.com/DEFRA/lis-sdk-nuget-strategies-abstractions/blob/main/.github/workflows/publish.yml) | Push of a `*.*.*` tag | Publishes the package to NuGet |
 
-NuGet's trusted publishing policy must use repository owner `DEFRA`, repository `lis-sdk-nuget-strategies-abstractions`, workflow filename `publish.yml`, and environment `release`. The `NUGET_USERNAME` secret identifies the policy creator. The publishing job stays in this repository because NuGet rejects authentication inside a reusable workflow hosted in another repository.
+Versions are calculated by the pipeline, and commits are tagged only when validation and the quality gate pass. Dependabot branches receive patch versions, and their pull request validation uses the label `dependabot-alpha.<run>.<attempt>`. Feature and hotfix prereleases require an LREG ticket.
 
-Publishing requires an artifact built from the tagged commit by a successful prerelease or release workflow. The artifact records its commit, version, workflow run and attempt; publishing waits for that attempt to finish successfully before authenticating with NuGet.
+Publishing uses the artifact built from the tagged commit by a successful prerelease or release run, and waits for that run to finish.
 
-Dependabot branches receive patch versions. Their PR validation versions use the label `dependabot-alpha.<run>.<attempt>`; feature and hotfix prereleases require an LREG ticket.
+The workflows use composite actions from [lis-github-actions](https://github.com/DEFRA/lis-github-actions), all pinned to the same release commit. Dependabot groups updates to them into one pull request. If you update them by hand, change every `uses:` reference together.
 
-## Branching policy
+NuGet trusted publishing must be configured with:
 
-The repo uses mainline development. Branch from `main` and name the branch:
+| Setting | Value |
+|---|---|
+| Repository owner | `DEFRA` |
+| Repository | `lis-sdk-nuget-strategies-abstractions` |
+| Workflow | `publish.yml` |
+| Environment | `release` |
 
-- `feature/LREG-<ticket>-<short-kebab-description>`
-- `hotfix/LREG-<ticket>-<short-kebab-description>`
-
-`LREG` must be uppercase, because the GitHub ruleset rejects other branch names. Rebase onto `main`
-rather than merging `main` in.
-
-## Contributing to this project
-
-- Follow the [Defra software development standards](https://github.com/DEFRA/software-development-standards).
-- Code style is configured in `.editorconfig` and `stylecop.json`, with StyleCop and .NET analyzers enabled during builds. Warnings are treated as errors. Run `dotnet format Strategies.Abstractions.slnx --verify-no-changes` to check formatting locally.
-- Open a pull request against `main`. CI must pass and the Sonar quality gate must be green before merge.
+The `NUGET_USERNAME` secret identifies the policy creator. The publishing job must stay in this repository, because NuGet rejects authentication from a reusable workflow hosted in another one.
 
 ## Licence
 
@@ -171,15 +272,3 @@ The following attribution statement MUST be cited in your products and applicati
 The Open Government Licence (OGL) was developed by the Controller of His Majesty's Stationery Office (HMSO) to enable information providers in the public sector to license the use and re-use of their information under a common open licence.
 
 It is designed to encourage use and re-use of information freely and flexibly, with only a few conditions.
-
-## Maintaining code analysis and public APIs
-
-The build runs the .NET 10 recommended analyzer rules, StyleCop and SonarAnalyzer. Tests also receive xUnit analyzers through `xunit.v3`. Analyzer warnings are treated as errors; CA1707 is disabled for test code to allow descriptive names with underscores.
-
-Some rules are suppressed in `src/Strategies/Directory.Build.props` because fixing them would break the existing public API: CA1716 (`Operator` and `When` clash with Visual Basic keywords) and RS0026 (the `When` overloads have optional parameters). CS1591 (missing XML documentation) is suppressed in both the library and the tests until the public members are documented.
-
-The library uses `Microsoft.CodeAnalysis.PublicApiAnalyzers` to track its public surface, including nullability and default parameter values. These files make API changes visible during review and help catch accidental changes to the contract used by consuming services.
-
-Every merged PR to `main` enters the release pipeline, so there is no separate release preparation step. Update `src/Strategies/PublicAPI.Shipped.txt` in the same PR as the API change: it records the API contract that will be released on merge. Include both new types and their public members; for example, a new exception needs entries for both the type and its public constructor. The RS0016 code fix can generate declarations in `src/Strategies/PublicAPI.Unshipped.txt`; move those additions into the shipped file before merging.
-
-Keep `PublicAPI.Unshipped.txt` empty apart from `#nullable enable` unless it contains intentional `*REMOVED*` entries. Retain `#nullable enable` at the top of both files. Preserve previously shipped declarations as the compatibility record, and represent intentional removals using `*REMOVED*` entries in the unshipped file. Review breaking changes explicitly, since consuming services can still depend on earlier package versions.
