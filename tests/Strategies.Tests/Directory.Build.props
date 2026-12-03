@@ -4,6 +4,7 @@
   <!-- CS1591: test classes and methods are not yet XML-documented. -->
   <PropertyGroup>
     <NoWarn>$(NoWarn);CS1591</NoWarn>
+    <AssemblyName>Defra.Livestock.Sdk.Strategies.Abstractions.Tests</AssemblyName>
   </PropertyGroup>
 
   <ItemGroup>
