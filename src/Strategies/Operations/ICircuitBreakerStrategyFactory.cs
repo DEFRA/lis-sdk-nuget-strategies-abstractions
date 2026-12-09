@@ -17,7 +17,7 @@ public interface
 
     ICircuitBreakerStrategyFactory<TService> WithDefaultPolicy(ICircuitBreakerPolicy policy);
 
-    ICircuitBreakerStrategy<TService> WithDefaultOptions(CircuitBreakerOptions policy);
+    ICircuitBreakerStrategyFactory<TService> WithDefaultOptions(CircuitBreakerOptions options);
 
     ICircuitBreakerStrategyFactory<TService> WithDefaultConsecutiveFailureThreshold(int consecutiveFailureThreshold);
 
