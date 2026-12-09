@@ -6,6 +6,7 @@ namespace Defra.Livestock.Sdk.Strategies.Operations;
 
 using Defra.Livestock.Sdk.Strategies.Operations.Base;
 using Defra.Livestock.Sdk.Strategies.Operations.Resilience.CircuitBreaker;
+using Defra.Livestock.Sdk.Strategies.Operations.Resilience.CircuitBreaker.Options;
 using Defra.Livestock.Sdk.Strategies.Operations.Resilience.CircuitBreaker.Policies;
 
 public interface
@@ -15,6 +16,8 @@ public interface
     ICircuitBreakerStrategyFactory<TService> WithDefaultCircuitKey(string circuitKey);
 
     ICircuitBreakerStrategyFactory<TService> WithDefaultPolicy(ICircuitBreakerPolicy policy);
+
+    ICircuitBreakerStrategy<TService> WithDefaultOptions(CircuitBreakerOptions policy);
 
     ICircuitBreakerStrategyFactory<TService> WithDefaultConsecutiveFailureThreshold(int consecutiveFailureThreshold);
 

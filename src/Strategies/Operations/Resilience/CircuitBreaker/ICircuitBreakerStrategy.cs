@@ -5,6 +5,7 @@
 namespace Defra.Livestock.Sdk.Strategies.Operations.Resilience.CircuitBreaker;
 
 using Defra.Livestock.Sdk.Strategies.Operations.Base;
+using Defra.Livestock.Sdk.Strategies.Operations.Resilience.CircuitBreaker.Options;
 using Defra.Livestock.Sdk.Strategies.Operations.Resilience.CircuitBreaker.Policies;
 
 public interface ICircuitBreakerStrategy<in TService> : IStrategy<TService, ICircuitBreakerStrategy<TService>>
@@ -13,6 +14,8 @@ public interface ICircuitBreakerStrategy<in TService> : IStrategy<TService, ICir
     ICircuitBreakerStrategy<TService> WithCircuitKey(string circuitKey);
 
     ICircuitBreakerStrategy<TService> WithPolicy(ICircuitBreakerPolicy policy);
+
+    ICircuitBreakerStrategy<TService> WithOptions(CircuitBreakerOptions policy);
 
     ICircuitBreakerStrategy<TService> WithAction(Func<CancellationToken, Task> action);
 
