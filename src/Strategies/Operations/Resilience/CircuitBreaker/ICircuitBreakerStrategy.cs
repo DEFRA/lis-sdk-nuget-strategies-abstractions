@@ -15,7 +15,7 @@ public interface ICircuitBreakerStrategy<in TService> : IStrategy<TService, ICir
 
     ICircuitBreakerStrategy<TService> WithPolicy(ICircuitBreakerPolicy policy);
 
-    ICircuitBreakerStrategy<TService> WithOptions(CircuitBreakerOptions policy);
+    ICircuitBreakerStrategy<TService> WithOptions(CircuitBreakerOptions options);
 
     ICircuitBreakerStrategy<TService> WithAction(Func<CancellationToken, Task> action);
 
