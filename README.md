@@ -188,10 +188,20 @@ You need the .NET 10 SDK; [global.json](https://github.com/DEFRA/lis-sdk-nuget-s
 
 ```bash
 dotnet build Strategies.Abstractions.slnx
-dotnet tests/Strategies.Tests/bin/Debug/net10.0/Defra.Livestock.Sdk.Strategies.Abstractions.Tests.dll
+dotnet test --solution Strategies.Abstractions.slnx
 ```
 
-Tests use xUnit v3 on Microsoft Testing Platform, with Shouldly and NSubstitute.
+Tests use xUnit v3 on Microsoft Testing Platform (MTP), with Shouldly and NSubstitute. `global.json` selects MTP for `dotnet test`, so test options go straight after the command, without `--`. For example, CI collects coverage and a TRX report with:
+
+```bash
+dotnet test --solution Strategies.Abstractions.slnx --coverage --coverage-output-format xml --report-trx --results-directory coverage
+```
+
+The test project is an MTP executable, so after a build you can also run it directly, with the same options:
+
+```bash
+dotnet tests/Strategies.Tests/bin/Debug/net10.0/Defra.Livestock.Sdk.Strategies.Abstractions.Tests.dll --help
+```
 
 ### Try a change in a consuming service
 
